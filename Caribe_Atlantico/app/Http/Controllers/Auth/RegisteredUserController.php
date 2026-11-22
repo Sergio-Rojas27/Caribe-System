@@ -31,15 +31,26 @@ class RegisteredUserController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
-            'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'nombre'          => ['required', 'string', 'max:100'],
+            'apellido'        => ['required', 'string', 'max:100'],
+            'cedula'          => ['required', 'string', 'max:30', 'unique:users,cedula'],
+            'telefono'        => ['required', 'string', 'max:50'],
+            'modelo_vehiculo' => ['required', 'string', 'max:150'],
+            'matricula'       => ['required', 'string', 'max:30'],
+            'email'           => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            'password'        => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
         $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
+            'nombre'          => $request->nombre,
+            'apellido'        => $request->apellido,
+            'name'            => $request->nombre . ' ' . $request->apellido,
+            'cedula'          => $request->cedula,
+            'telefono'        => $request->telefono,
+            'modelo_vehiculo' => $request->modelo_vehiculo,
+            'matricula'       => strtoupper($request->matricula),
+            'email'           => $request->email,
+            'password'        => Hash::make($request->password),
         ]);
 
         event(new Registered($user));

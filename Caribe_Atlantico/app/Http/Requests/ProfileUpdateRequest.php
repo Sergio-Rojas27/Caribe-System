@@ -17,8 +17,13 @@ class ProfileUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
-            'email' => [
+            'nombre'          => ['required', 'string', 'max:100'],
+            'apellido'        => ['required', 'string', 'max:100'],
+            'cedula'          => ['required', 'string', 'max:30', Rule::unique('users', 'cedula')->ignore($this->user()->id)],
+            'telefono'        => ['required', 'string', 'max:50'],
+            'modelo_vehiculo' => ['required', 'string', 'max:150'],
+            'matricula'       => ['required', 'string', 'max:30'],
+            'email'           => [
                 'required',
                 'string',
                 'lowercase',

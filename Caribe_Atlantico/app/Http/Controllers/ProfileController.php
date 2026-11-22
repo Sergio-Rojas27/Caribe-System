@@ -28,6 +28,9 @@ class ProfileController extends Controller
     {
         $request->user()->fill($request->validated());
 
+        // Auto-compose the legacy `name` field from nombre + apellido
+        $request->user()->name = $request->nombre . ' ' . $request->apellido;
+
         if ($request->user()->isDirty('email')) {
             $request->user()->email_verified_at = null;
         }
