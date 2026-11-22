@@ -28,7 +28,7 @@
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans antialiased bg-slate-50 text-slate-800 dark:bg-[#07162C] dark:text-slate-100 min-h-full flex flex-col justify-between selection:bg-caribe-red selection:text-white transition-colors duration-200">
+    <body class="font-sans antialiased bg-slate-100/70 text-slate-800 dark:bg-[#07162C] dark:text-slate-100 min-h-full flex flex-col justify-between selection:bg-caribe-red selection:text-white transition-colors duration-200">
         <div class="flex-1">
             @include('layouts.navigation')
 
@@ -51,7 +51,10 @@
         <footer class="mt-16 py-8 bg-white dark:bg-[#050E1D] border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
             <div class="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div class="flex items-center gap-2.5">
-                    <img src="{{ asset('images/Logo-Caribe-removebg-preview.png') }}" alt="Logo Caribe Atlántico" class="h-7 w-auto object-contain">
+                    <!-- Logo Modo Claro -->
+                    <img src="{{ asset('images/Logo-Caribe-negro.png') }}" alt="Logo Caribe Atlántico" class="h-7 w-auto object-contain block dark:hidden">
+                    <!-- Logo Modo Oscuro -->
+                    <img src="{{ asset('images/Logo-Caribe-removebg-preview.png') }}" alt="Logo Caribe Atlántico" class="h-7 w-auto object-contain hidden dark:block">
                     <span class="font-bold text-slate-900 dark:text-white">Multiservicios Caribe Atlántico 2022 C.A.</span>
                     <span class="text-slate-400 dark:text-slate-600">|</span>
                     <span class="text-slate-500 dark:text-slate-400">San Juan Bautista, Sector Carapacho, Nueva Esparta</span>

@@ -36,12 +36,12 @@
             <!-- Fila 1: Información Personal y Contraseña -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 <!-- Información del Perfil -->
-                <div class="p-8 bg-white dark:bg-gradient-to-br dark:from-[#0A192F] dark:to-[#0D223E] border border-slate-200 dark:border-slate-700/80 rounded-3xl shadow-sm dark:shadow-xl transition-colors">
+                <div class="p-8 bg-white dark:bg-gradient-to-br dark:from-[#0A192F] dark:to-[#0D223E] border-2 border-slate-200/90 dark:border-slate-700/80 rounded-3xl shadow-xl transition-all duration-200">
                     @include('profile.partials.update-profile-information-form')
                 </div>
 
                 <!-- Actualizar Contraseña -->
-                <div class="p-8 bg-white dark:bg-gradient-to-br dark:from-[#0A192F] dark:to-[#0D223E] border border-slate-200 dark:border-slate-700/80 rounded-3xl shadow-sm dark:shadow-xl transition-colors">
+                <div class="p-8 bg-white dark:bg-gradient-to-br dark:from-[#0A192F] dark:to-[#0D223E] border-2 border-slate-200/90 dark:border-slate-700/80 rounded-3xl shadow-xl transition-all duration-200">
                     @include('profile.partials.update-password-form')
                 </div>
             </div>
@@ -49,42 +49,42 @@
             <!-- Fila 2: Preferencias de Servicio & Zona de Peligro -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 <!-- Preferencias de Alertas de Mantenimiento Preventivo -->
-                <div class="p-8 bg-white dark:bg-gradient-to-br dark:from-[#0A192F] dark:to-[#0D223E] border border-slate-200 dark:border-slate-700/80 rounded-3xl shadow-sm dark:shadow-xl flex flex-col justify-between transition-colors">
+                <div class="p-8 bg-white dark:bg-gradient-to-br dark:from-[#0A192F] dark:to-[#0D223E] border-2 border-slate-200/90 dark:border-slate-700/80 rounded-3xl shadow-xl flex flex-col justify-between transition-all duration-200">
                     <div>
                         <div class="flex items-center gap-2.5 mb-2">
-                            <span class="w-8 h-8 rounded-xl bg-sky-500/15 text-caribe-blueAtlantic dark:text-sky-400 flex items-center justify-center text-sm font-bold border border-sky-500/30">🔔</span>
+                            <span class="w-8 h-8 rounded-xl bg-sky-500/15 text-caribe-blueAtlantic dark:text-sky-400 flex items-center justify-center text-sm font-bold border border-sky-500/30 shadow-2xs">🔔</span>
                             <h3 class="text-base font-black text-slate-900 dark:text-white">Alertas de Mantenimiento Preventivo</h3>
                         </div>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-6">
+                        <p class="text-xs text-slate-600 dark:text-slate-400 mb-6 font-medium">
                             Configura cómo deseas que el taller te notifique sobre próximos cambios de aceite, pastillas de freno e inspecciones preventivas.
                         </p>
 
                         <div class="space-y-3">
-                            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer transition">
-                                <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Recordatorio de cambio de aceite (500 km antes)</span>
-                                <input type="checkbox" checked class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-caribe-red focus:ring-caribe-red/30 cursor-pointer">
+                            <label class="flex items-center justify-between p-3.5 rounded-xl border-2 border-slate-200/90 bg-slate-50 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer transition shadow-2xs">
+                                <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Recordatorio de cambio de aceite (500 km antes)</span>
+                                <input type="checkbox" checked class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 text-caribe-red focus:ring-caribe-red/30 cursor-pointer">
                             </label>
 
-                            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer transition">
-                                <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Alertas de rotación de neumáticos y balanceo</span>
-                                <input type="checkbox" checked class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-caribe-red focus:ring-caribe-red/30 cursor-pointer">
+                            <label class="flex items-center justify-between p-3.5 rounded-xl border-2 border-slate-200/90 bg-slate-50 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer transition shadow-2xs">
+                                <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Alertas de rotación de neumáticos y balanceo</span>
+                                <input type="checkbox" checked class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 text-caribe-red focus:ring-caribe-red/30 cursor-pointer">
                             </label>
 
-                            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer transition">
-                                <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Notificaciones de promociones en lubricantes y filtros</span>
-                                <input type="checkbox" checked class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-caribe-red focus:ring-caribe-red/30 cursor-pointer">
+                            <label class="flex items-center justify-between p-3.5 rounded-xl border-2 border-slate-200/90 bg-slate-50 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer transition shadow-2xs">
+                                <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Notificaciones de promociones en lubricantes y filtros</span>
+                                <input type="checkbox" checked class="w-4 h-4 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-900 text-caribe-red focus:ring-caribe-red/30 cursor-pointer">
                             </label>
                         </div>
                     </div>
 
-                    <div class="mt-8 pt-4 border-t border-slate-200 dark:border-white/10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <div class="mt-8 pt-4 border-t-2 border-slate-200 dark:border-white/10 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 font-medium">
                         <span>Canales activos: Correo y WhatsApp</span>
                         <span class="text-emerald-600 dark:text-emerald-400 font-bold">● Activado</span>
                     </div>
                 </div>
 
                 <!-- Eliminar Cuenta -->
-                <div class="p-8 bg-red-50/50 dark:bg-gradient-to-br dark:from-[#2D0B0E]/60 dark:to-[#0A192F] border border-red-200 dark:border-red-500/30 rounded-3xl shadow-sm dark:shadow-xl transition-colors">
+                <div class="p-8 bg-red-50/70 dark:bg-gradient-to-br dark:from-[#2D0B0E]/60 dark:to-[#0A192F] border-2 border-red-300 dark:border-red-500/30 rounded-3xl shadow-xl transition-all duration-200">
                     @include('profile.partials.delete-user-form')
                 </div>
             </div>

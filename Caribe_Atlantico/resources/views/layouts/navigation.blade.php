@@ -10,7 +10,10 @@
                 <!-- Logo / Nombre -->
                 <div class="shrink-0 flex items-center">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-3.5 group">
-                        <img src="{{ asset('images/Logo-Caribe-removebg-preview.png') }}" alt="Logo" class="h-11 w-auto object-contain transition-transform group-hover:scale-105 drop-shadow">
+                        <!-- Logo Modo Claro -->
+                        <img src="{{ asset('images/Logo-Caribe-negro.png') }}" alt="Logo Caribe Atlántico" class="h-11 w-auto object-contain transition-transform group-hover:scale-105 block dark:hidden">
+                        <!-- Logo Modo Oscuro -->
+                        <img src="{{ asset('images/Logo-Caribe-removebg-preview.png') }}" alt="Logo Caribe Atlántico" class="h-11 w-auto object-contain transition-transform group-hover:scale-105 hidden dark:block drop-shadow">
                         <div class="flex flex-col">
                             <span class="text-sm sm:text-base font-black text-caribe-blue dark:text-white tracking-tight uppercase group-hover:text-caribe-red transition-colors leading-tight">
                                 Caribe Atlántico
