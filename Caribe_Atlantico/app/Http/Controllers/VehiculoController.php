@@ -43,22 +43,54 @@ class VehiculoController extends Controller
     }
 
     /**
-     * Corrige todos los valores preventivos al 100% y registra una reposición en el historial de citas.
+     * Registra una reposición selectiva (qué componentes se reponen y en qué porcentaje)
+     * y la guarda como reposición en el historial de citas.
      */
     public function registrarReposicion(Request $request, Vehiculo $vehiculo): JsonResponse
     {
         abort_unless($vehiculo->user_id === $request->user()->id, 403);
 
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.componente' => ['required', 'string', 'in:aceite,frenos,coolant,alineacion,bateria,filtros'],
+            'items.*.porcentaje' => ['required', 'integer', 'min:1', 'max:100'],
+            'notas' => ['nullable', 'string', 'max:400'],
+        ]);
+
         $user = $request->user();
+        $kmActual = (int) $vehiculo->kilometraje;
+        $estado = is_array($vehiculo->componentes_estado) ? $vehiculo->componentes_estado : [];
 
-        $vehiculo->ultimo_servicio_km = (int) $vehiculo->kilometraje;
-        $vehiculo->proximo_servicio_km = (int) $vehiculo->kilometraje + 5000;
+        $resumenItems = [];
+        foreach ($validated['items'] as $item) {
+            $comp = $item['componente'];
+            $pct = (int) $item['porcentaje'];
 
+            $estado[$comp] = [
+                'base_km' => $kmActual,
+                'base_pct' => $pct,
+            ];
+
+            if ($comp === 'aceite') {
+                $vehiculo->ultimo_servicio_km = $kmActual;
+                $vehiculo->proximo_servicio_km = $kmActual + (int) round(($pct / 100) * Vehiculo::COMPONENTES_CICLOS['aceite']);
+            }
+
+            $nombreComp = Vehiculo::COMPONENTES_NOMBRES[$comp] ?? ucfirst($comp);
+            $resumenItems[] = "{$nombreComp} ({$pct}%)";
+        }
+
+        $vehiculo->componentes_estado = $estado;
         $indicadores = $vehiculo->calcularIndicadores();
         $vehiculo->salud_general = $indicadores['salud_general'];
+        $vehiculo->proximo_servicio_km = $indicadores['proximo_aceite_km'];
         $vehiculo->save();
 
         $nombreCompleto = trim(($user->nombre ?? '') . ' ' . ($user->apellido ?? '')) ?: $user->name;
+        $detalle = implode(', ', $resumenItems);
+        $servicioTitulo = mb_strimwidth('Reposición: ' . $detalle, 0, 148, '...');
+        $notasCita = 'Odómetro: ' . number_format($kmActual) . ' km • ' . $detalle
+            . (! empty($validated['notas']) ? ' • Nota: ' . $validated['notas'] : '');
 
         $cita = Cita::create([
             'codigo' => Cita::generarCodigo(),
@@ -67,15 +99,15 @@ class VehiculoController extends Controller
             'nombre_cliente' => $nombreCompleto,
             'telefono_cliente' => $user->telefono ?: 'No registrado',
             'vehiculo_descripcion' => "{$vehiculo->modelo} ({$vehiculo->matricula})",
-            'servicio' => 'Reposición Completa de Valores',
+            'servicio' => $servicioTitulo,
             'fecha' => now()->toDateString(),
             'turno' => 'Registro en Sistema',
-            'notas' => 'Valores preventivos corregidos al 100% con odómetro en ' . number_format($vehiculo->kilometraje) . ' km.',
+            'notas' => $notasCita,
             'estatus' => 'Reposición',
         ]);
 
         return response()->json([
-            'message' => 'Valores corregidos al 100% y reposición registrada en el historial.',
+            'message' => 'Reposición registrada: ' . $detalle . '.',
             'vehiculo' => $vehiculo->fresh(),
             'indicadores' => $indicadores,
             'cita' => [

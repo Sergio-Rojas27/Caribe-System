@@ -121,21 +121,53 @@
             return '¡Crítico!';
         },
 
+        panelReposicion: false,
+        reposicionNotas: '',
+        errorReposicion: '',
+        reposicionItems: [
+            { key: 'aceite', label: '🛢️ Aceite Semi-Sintético', vidaKey: 'aceite_vida', seleccionado: false, porcentaje: 100 },
+            { key: 'frenos', label: '🛑 Pastillas Cerámicas', vidaKey: 'frenos_vida', seleccionado: false, porcentaje: 100 },
+            { key: 'coolant', label: '❄️ Coolant Orgánico', vidaKey: 'coolant_vida', seleccionado: false, porcentaje: 100 },
+            { key: 'alineacion', label: '🔄 Alineación & Rotación', vidaKey: 'alineacion_vida', seleccionado: false, porcentaje: 100 },
+            { key: 'bateria', label: '⚡ Batería & Alternador', vidaKey: 'bateria_vida', seleccionado: false, porcentaje: 100 },
+            { key: 'filtros', label: '💨 Filtro de Aire y Cabina', vidaKey: 'filtros_vida', seleccionado: false, porcentaje: 100 },
+        ],
+
+        seleccionarTodosReposicion() {
+            this.reposicionItems.forEach(i => { i.seleccionado = true; i.porcentaje = 100; });
+        },
+
         async registrarReposicion() {
             this.errorKm = '';
             this.mensajeKm = '';
+            this.errorReposicion = '';
+            const seleccionados = this.reposicionItems
+                .filter(i => i.seleccionado)
+                .map(i => ({ componente: i.key, porcentaje: Math.min(100, Math.max(1, parseInt(i.porcentaje) || 100)) }));
+
+            if (seleccionados.length === 0) {
+                this.errorReposicion = 'Selecciona al menos un componente para reponer.';
+                return;
+            }
+
             this.guardandoReposicion = true;
             try {
                 const res = await fetch('/vehiculo/' + this.vehiculoId + '/reposicion', {
                     method: 'POST',
                     headers: {
+                        'Content-Type': 'application/json',
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    }
+                    },
+                    body: JSON.stringify({
+                        items: seleccionados,
+                        notas: this.reposicionNotas
+                    })
                 });
                 const data = await res.json();
                 if (!res.ok) {
-                    this.errorKm = data.message || 'No se pudo registrar la reposición.';
+                    const firstErr = data.errors ? Object.values(data.errors)[0][0] : null;
+                    this.errorReposicion = firstErr || data.message || 'No se pudo registrar la reposición.';
                     return;
                 }
                 this.ultimoServicioKm = parseInt(data.vehiculo.ultimo_servicio_km);
@@ -143,10 +175,13 @@
                 if (data.cita) {
                     this.citas.unshift(data.cita);
                 }
+                this.reposicionItems.forEach(i => { i.seleccionado = false; i.porcentaje = 100; });
+                this.reposicionNotas = '';
+                this.panelReposicion = false;
                 this.mensajeKm = data.message;
                 setTimeout(() => this.mensajeKm = '', 5000);
             } catch (e) {
-                this.errorKm = 'Error de conexión al registrar reposición.';
+                this.errorReposicion = 'Error de conexión al registrar reposición.';
             } finally {
                 this.guardandoReposicion = false;
             }
@@ -497,17 +532,74 @@
                                     <span x-text="guardandoKm ? 'Sumando...' : '+ Sumar Km'"></span>
                                 </button>
                                 <button type="button"
-                                        @click="registrarReposicion()"
-                                        :disabled="guardandoReposicion"
-                                        title="Restablece todos los estados al 100% y registra una reposición en tu historial"
-                                        class="text-xs font-bold px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition shadow-md shadow-emerald-600/25 cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5">
+                                        @click="panelReposicion = !panelReposicion"
+                                        title="Elige qué componentes reponer y en qué porcentaje"
+                                        class="text-xs font-bold px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition shadow-md shadow-emerald-600/25 cursor-pointer inline-flex items-center gap-1.5">
                                     <span>↺</span>
-                                    <span x-text="guardandoReposicion ? 'Corrigiendo...' : 'Reposición 100%'"></span>
+                                    <span x-text="panelReposicion ? 'Cerrar Reposición' : 'Registrar Reposición'"></span>
                                 </button>
                             </div>
                             <span x-show="errorKm" x-text="errorKm" class="text-[11px] font-bold text-caribe-red" style="display: none;"></span>
                             <span x-show="mensajeKm" x-text="'✓ ' + mensajeKm" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400" style="display: none;"></span>
                         </div>
+                    </div>
+
+                    <!-- Panel de Reposición Selectiva -->
+                    <div x-show="panelReposicion" x-transition class="p-6 rounded-2xl bg-white border-2 border-emerald-300/80 dark:bg-slate-900/80 dark:border-emerald-500/30 shadow-lg space-y-5" style="display: none;">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-white/10">
+                            <div>
+                                <h4 class="text-sm font-black text-slate-900 dark:text-white">Reposición Selectiva de Componentes</h4>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Marca qué piezas o fluidos se repusieron y ajusta el porcentaje al que quedaron.</p>
+                            </div>
+                            <button type="button" @click="seleccionarTodosReposicion()" class="text-xs font-bold text-caribe-blueAtlantic dark:text-sky-400 hover:underline cursor-pointer self-start sm:self-center">
+                                Seleccionar todos (100%)
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <template x-for="item in reposicionItems" :key="item.key">
+                                <div class="p-3.5 rounded-xl border-2 transition-all"
+                                     :class="item.seleccionado ? 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30 dark:border-emerald-500/50' : 'border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/5'">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                                            <input type="checkbox" x-model="item.seleccionado" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-600">
+                                            <span class="text-xs font-bold text-slate-900 dark:text-white" x-text="item.label"></span>
+                                        </label>
+                                        <span class="text-[11px] font-black px-2 py-0.5 rounded-full border"
+                                              :class="badgeColor(indicadores[item.vidaKey])"
+                                              x-text="'Actual: ' + indicadores[item.vidaKey] + '%'"></span>
+                                    </div>
+
+                                    <div x-show="item.seleccionado" x-transition class="mt-3 pt-3 border-t border-slate-200/80 dark:border-white/10 space-y-2">
+                                        <div class="flex items-center justify-between gap-3">
+                                            <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Nuevo nivel:</span>
+                                            <div class="flex items-center gap-1.5">
+                                                <button type="button" @click="item.porcentaje = 50" class="px-2 py-0.5 rounded text-[10px] font-bold border border-slate-300 dark:border-white/15 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 cursor-pointer">50%</button>
+                                                <button type="button" @click="item.porcentaje = 75" class="px-2 py-0.5 rounded text-[10px] font-bold border border-slate-300 dark:border-white/15 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 cursor-pointer">75%</button>
+                                                <button type="button" @click="item.porcentaje = 100" class="px-2 py-0.5 rounded text-[10px] font-bold border border-slate-300 dark:border-white/15 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 cursor-pointer">100%</button>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-3">
+                                            <input type="range" min="5" max="100" step="5" x-model="item.porcentaje" class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-600">
+                                            <div class="flex items-center gap-1 shrink-0">
+                                                <input type="number" min="1" max="100" x-model="item.porcentaje" class="w-14 py-1 px-2 text-xs font-black text-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none">
+                                                <span class="text-xs font-bold text-slate-500">%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+                            <input type="text" x-model="reposicionNotas" placeholder="Nota opcional (ej. Cambio de aceite Motul 10W-30)..."
+                                   class="flex-1 text-xs py-2.5 px-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:border-emerald-500">
+                            <button type="button" @click="registrarReposicion()" :disabled="guardandoReposicion"
+                                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-md shadow-emerald-600/25 transition cursor-pointer disabled:opacity-60 shrink-0">
+                                <span x-text="guardandoReposicion ? 'Guardando...' : 'Confirmar Reposición (' + reposicionItems.filter(i => i.seleccionado).length + ')'"></span>
+                            </button>
+                        </div>
+                        <div x-show="errorReposicion" x-text="errorReposicion" class="text-xs font-bold text-caribe-red" style="display: none;"></div>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
