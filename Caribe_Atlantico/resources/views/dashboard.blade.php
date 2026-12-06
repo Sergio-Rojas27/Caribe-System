@@ -121,6 +121,32 @@
             return '¡Crítico!';
         },
 
+        colorVehiculoHex(nombre) {
+            const raw = (nombre || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            if (!raw) return '#D32F2F';
+            if (/^#[0-9a-f]{3,6}$/i.test(raw)) return raw;
+            const mapa = [
+                ['blanco', '#F8FAFC'], ['white', '#F8FAFC'], ['perla', '#F1F5F9'],
+                ['negro', '#0F172A'], ['black', '#0F172A'],
+                ['rojo', '#DC2626'], ['red', '#DC2626'],
+                ['vinotinto', '#7F1D1D'], ['vino', '#7F1D1D'], ['granate', '#7F1D1D'],
+                ['azul marino', '#1E3A8A'], ['azul oscuro', '#1E3A8A'], ['celeste', '#38BDF8'], ['azul', '#2563EB'], ['blue', '#2563EB'],
+                ['plata', '#CBD5E1'], ['plateado', '#CBD5E1'], ['silver', '#CBD5E1'],
+                ['gris oscuro', '#334155'], ['grafito', '#334155'], ['plomo', '#475569'], ['gris', '#64748B'], ['gray', '#64748B'],
+                ['verde oscuro', '#14532D'], ['verde', '#16A34A'], ['green', '#16A34A'],
+                ['amarillo', '#EAB308'], ['yellow', '#EAB308'],
+                ['naranja', '#EA580C'], ['orange', '#EA580C'],
+                ['dorado', '#D97706'], ['oro', '#D97706'], ['gold', '#D97706'],
+                ['beige', '#E7D8B9'], ['arena', '#D6C39A'], ['champagne', '#E5D3B3'],
+                ['marron', '#78350F'], ['cafe', '#78350F'], ['brown', '#78350F'],
+                ['morado', '#7E22CE'], ['purpura', '#7E22CE'], ['turquesa', '#0D9488']
+            ];
+            for (const [clave, hex] of mapa) {
+                if (raw.includes(clave)) return hex;
+            }
+            return '#D32F2F';
+        },
+
         panelReposicion: false,
         reposicionNotas: '',
         errorReposicion: '',
@@ -434,7 +460,8 @@
 
                         <!-- Badge del Vehículo Vinculado -->
                         <div class="p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center gap-4 shadow-lg">
-                            <div class="w-12 h-12 rounded-xl bg-caribe-red text-white flex items-center justify-center font-black text-lg shadow-md">
+                            <div class="w-12 h-12 rounded-xl flex items-center justify-center font-black text-lg shadow-md border border-white/30 transition-colors duration-300"
+                                 :style="'background-color: ' + colorVehiculoHex(editandoVehiculo ? formVehiculo.color : vehiculoColor)">
                                 🚗
                             </div>
                             <div class="flex-1">
@@ -471,7 +498,23 @@
                             </div>
                             <div>
                                 <label class="block text-[10px] font-bold uppercase text-slate-200 mb-1">Color</label>
-                                <input type="text" x-model="formVehiculo.color" placeholder="Ej. Blanco" class="w-full py-2 px-3 rounded-xl bg-slate-900/70 border border-white/20 text-white text-xs font-semibold outline-none focus:border-sky-400">
+                                <input type="text" list="colores-vehiculo" x-model="formVehiculo.color" placeholder="Ej. Blanco, Azul, Rojo..." class="w-full py-2 px-3 rounded-xl bg-slate-900/70 border border-white/20 text-white text-xs font-semibold outline-none focus:border-sky-400">
+                                <datalist id="colores-vehiculo">
+                                    <option value="Blanco">
+                                    <option value="Negro">
+                                    <option value="Plata">
+                                    <option value="Gris">
+                                    <option value="Rojo">
+                                    <option value="Vinotinto">
+                                    <option value="Azul">
+                                    <option value="Azul Marino">
+                                    <option value="Verde">
+                                    <option value="Amarillo">
+                                    <option value="Naranja">
+                                    <option value="Dorado">
+                                    <option value="Beige">
+                                    <option value="Marrón">
+                                </datalist>
                             </div>
                         </div>
                         <div class="flex items-center justify-between gap-3">

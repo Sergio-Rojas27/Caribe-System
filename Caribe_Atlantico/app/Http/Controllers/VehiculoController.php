@@ -59,7 +59,19 @@ class VehiculoController extends Controller
 
         $user = $request->user();
         $kmActual = (int) $vehiculo->kilometraje;
+        $ultimoAnterior = (int) $vehiculo->ultimo_servicio_km;
         $estado = is_array($vehiculo->componentes_estado) ? $vehiculo->componentes_estado : [];
+
+        // Preservar la línea base actual de los componentes no seleccionados
+        // antes de actualizar ultimo_servicio_km.
+        foreach (array_keys(Vehiculo::COMPONENTES_CICLOS) as $claveComp) {
+            if (! isset($estado[$claveComp])) {
+                $estado[$claveComp] = [
+                    'base_km' => $ultimoAnterior,
+                    'base_pct' => 100,
+                ];
+            }
+        }
 
         $resumenItems = [];
         foreach ($validated['items'] as $item) {
