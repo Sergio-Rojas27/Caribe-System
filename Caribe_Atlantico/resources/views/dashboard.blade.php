@@ -87,6 +87,70 @@
         citaEnviada: false,
         ultimaCita: null,
         errorCita: '',
+        guardandoReposicion: false,
+
+        badgeColor(pct) {
+            if (pct >= 75) return 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40';
+            if (pct >= 55) return 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/40';
+            if (pct >= 35) return 'bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-500/20 dark:text-yellow-300 dark:border-yellow-500/40';
+            if (pct >= 15) return 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-500/20 dark:text-orange-300 dark:border-orange-500/40';
+            return 'bg-red-100 text-red-800 border-red-300 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/40';
+        },
+
+        barColor(pct) {
+            if (pct >= 75) return 'bg-emerald-500';
+            if (pct >= 55) return 'bg-sky-500';
+            if (pct >= 35) return 'bg-yellow-400';
+            if (pct >= 15) return 'bg-orange-500';
+            return 'bg-red-600';
+        },
+
+        textColor(pct) {
+            if (pct >= 75) return 'text-emerald-600 dark:text-emerald-400';
+            if (pct >= 55) return 'text-sky-600 dark:text-sky-400';
+            if (pct >= 35) return 'text-yellow-600 dark:text-yellow-400';
+            if (pct >= 15) return 'text-orange-600 dark:text-orange-400';
+            return 'text-red-600 dark:text-red-400';
+        },
+
+        estadoTexto(pct) {
+            if (pct >= 75) return 'Óptimo';
+            if (pct >= 55) return 'Bueno';
+            if (pct >= 35) return 'Moderado';
+            if (pct >= 15) return 'Desgaste alto';
+            return '¡Crítico!';
+        },
+
+        async registrarReposicion() {
+            this.errorKm = '';
+            this.mensajeKm = '';
+            this.guardandoReposicion = true;
+            try {
+                const res = await fetch('/vehiculo/' + this.vehiculoId + '/reposicion', {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    }
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.errorKm = data.message || 'No se pudo registrar la reposición.';
+                    return;
+                }
+                this.ultimoServicioKm = parseInt(data.vehiculo.ultimo_servicio_km);
+                this.indicadores = data.indicadores;
+                if (data.cita) {
+                    this.citas.unshift(data.cita);
+                }
+                this.mensajeKm = data.message;
+                setTimeout(() => this.mensajeKm = '', 5000);
+            } catch (e) {
+                this.errorKm = 'Error de conexión al registrar reposición.';
+            } finally {
+                this.guardandoReposicion = false;
+            }
+        },
 
         async actualizarKm() {
             this.errorKm = '';
@@ -224,19 +288,22 @@
                     <div class="absolute -right-8 -top-8 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition-all"></div>
                     <div class="flex items-center justify-between mb-4">
                         <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">Salud General</span>
-                        <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30 text-xs font-black shadow-2xs"
+                        <span class="px-2.5 py-1 rounded-full border text-xs font-black shadow-2xs transition-colors"
+                              :class="badgeColor(indicadores.salud_general)"
                               x-text="indicadores.salud_general + '%'">
                             {{ $indicadores['salud_general'] }}%
                         </span>
                     </div>
-                    <div class="text-2xl font-black text-slate-900 dark:text-white"
-                         x-text="indicadores.salud_general >= 80 ? 'Estado Óptimo' : (indicadores.salud_general >= 60 ? 'Atención Media' : 'Requiere Taller')">
-                        Estado Óptimo
+                    <div class="text-2xl font-black transition-colors"
+                         :class="textColor(indicadores.salud_general)"
+                         x-text="estadoTexto(indicadores.salud_general)">
+                        Óptimo
                     </div>
                     <p class="text-xs text-slate-600 dark:text-slate-400 mt-1 font-medium"
                        x-text="vehiculoModelo + ' • ' + vehiculoMatricula"></p>
                     <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 mt-4 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                        <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-2.5 rounded-full transition-all duration-500"
+                        <div class="h-2.5 rounded-full transition-all duration-500"
+                             :class="barColor(indicadores.salud_general)"
                              :style="'width: ' + indicadores.salud_general + '%'"></div>
                     </div>
                 </div>
@@ -414,20 +481,28 @@
                             <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Semáforo de vida útil de consumibles y piezas clave en tiempo real.</p>
                         </div>
 
-                        <!-- Sumador de Km -->
+                        <!-- Sumador de Km + Botón de Reposición Completa -->
                         <div class="flex flex-col items-end gap-1.5">
-                            <div class="flex items-center gap-2.5">
+                            <div class="flex flex-wrap items-center justify-end gap-2.5">
                                 <input type="number" 
                                        min="1"
                                        x-model="nuevoKm" 
                                        @keydown.enter.prevent="actualizarKm()"
                                        placeholder="Km a sumar (ej. 150)..." 
-                                       class="text-xs py-2.5 px-4 bg-white border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white rounded-xl w-48 focus:ring-1 focus:ring-sky-400 outline-none transition shadow-2xs font-semibold" />
+                                       class="text-xs py-2.5 px-4 bg-white border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white rounded-xl w-44 sm:w-48 focus:ring-1 focus:ring-sky-400 outline-none transition shadow-2xs font-semibold" />
                                 <button type="button"
                                         @click="actualizarKm()" 
                                         :disabled="guardandoKm"
                                         class="text-xs font-bold px-4 py-2.5 bg-caribe-red hover:bg-caribe-darkRed text-white rounded-xl transition shadow-md shadow-caribe-red/25 cursor-pointer disabled:opacity-60">
                                     <span x-text="guardandoKm ? 'Sumando...' : '+ Sumar Km'"></span>
+                                </button>
+                                <button type="button"
+                                        @click="registrarReposicion()"
+                                        :disabled="guardandoReposicion"
+                                        title="Restablece todos los estados al 100% y registra una reposición en tu historial"
+                                        class="text-xs font-bold px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition shadow-md shadow-emerald-600/25 cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5">
+                                    <span>↺</span>
+                                    <span x-text="guardandoReposicion ? 'Corrigiendo...' : 'Reposición 100%'"></span>
                                 </button>
                             </div>
                             <span x-show="errorKm" x-text="errorKm" class="text-[11px] font-bold text-caribe-red" style="display: none;"></span>
@@ -438,104 +513,128 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                         
                         <!-- 1: Aceite -->
-                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-caribe-red/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
+                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">🛢️ Aceite Semi-Sintético</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-red-100 text-caribe-red border border-red-200 dark:bg-red-500/20 dark:text-red-300"
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full border transition-colors"
+                                      :class="badgeColor(indicadores.aceite_vida)"
                                       x-text="indicadores.aceite_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-gradient-to-r from-amber-500 to-caribe-red h-2.5 rounded-full transition-all duration-500"
+                                <div class="h-2.5 rounded-full transition-all duration-500"
+                                     :class="barColor(indicadores.aceite_vida)"
                                      :style="'width: ' + indicadores.aceite_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
                                 <span x-text="'Restan: ~' + Number(indicadores.km_restantes_aceite).toLocaleString() + ' km'"></span>
-                                <span class="font-bold"
-                                      :class="indicadores.km_restantes_aceite <= 1500 ? 'text-caribe-red' : 'text-emerald-600 dark:text-emerald-400'"
-                                      x-text="indicadores.km_restantes_aceite <= 1500 ? 'Cambio próximo' : 'Óptimo'"></span>
+                                <span class="font-bold transition-colors"
+                                      :class="textColor(indicadores.aceite_vida)"
+                                      x-text="estadoTexto(indicadores.aceite_vida)"></span>
                             </div>
                         </div>
 
                         <!-- 2: Frenos -->
-                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-caribe-blueAtlantic/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
+                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">🛑 Pastillas Cerámicas</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-sky-100 text-caribe-blueNavy border border-sky-200 dark:bg-sky-500/20 dark:text-sky-300"
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full border transition-colors"
+                                      :class="badgeColor(indicadores.frenos_vida)"
                                       x-text="indicadores.frenos_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-gradient-to-r from-sky-500 to-caribe-blueAtlantic h-2.5 rounded-full transition-all duration-500"
+                                <div class="h-2.5 rounded-full transition-all duration-500"
+                                     :class="barColor(indicadores.frenos_vida)"
                                      :style="'width: ' + indicadores.frenos_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
                                 <span x-text="'Restan: ~' + Number(indicadores.frenos_restantes).toLocaleString() + ' km'"></span>
-                                <span class="font-bold"
-                                      :class="indicadores.frenos_vida <= 30 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'"
-                                      x-text="indicadores.frenos_vida <= 30 ? 'Revisar pronto' : 'Seguro'"></span>
+                                <span class="font-bold transition-colors"
+                                      :class="textColor(indicadores.frenos_vida)"
+                                      x-text="estadoTexto(indicadores.frenos_vida)"></span>
                             </div>
                         </div>
 
                         <!-- 3: Refrigerante -->
-                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-emerald-400/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
+                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">❄️ Coolant Orgánico</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300">90% Vida</span>
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full border transition-colors"
+                                      :class="badgeColor(indicadores.coolant_vida)"
+                                      x-text="indicadores.coolant_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-emerald-500 h-2.5 rounded-full" style="width: 90%"></div>
+                                <div class="h-2.5 rounded-full transition-all duration-500"
+                                     :class="barColor(indicadores.coolant_vida)"
+                                     :style="'width: ' + indicadores.coolant_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                <span>Densidad óptima</span>
-                                <span class="text-emerald-600 dark:text-emerald-400 font-bold">Excelente</span>
+                                <span x-text="'Restan: ~' + Number(indicadores.coolant_restantes).toLocaleString() + ' km'"></span>
+                                <span class="font-bold transition-colors"
+                                      :class="textColor(indicadores.coolant_vida)"
+                                      x-text="estadoTexto(indicadores.coolant_vida)"></span>
                             </div>
                         </div>
 
                         <!-- 4: Alineación -->
-                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-amber-400/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
+                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">🔄 Alineación & Rotación</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-500/20 dark:text-amber-300"
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full border transition-colors"
+                                      :class="badgeColor(indicadores.alineacion_vida)"
                                       x-text="indicadores.alineacion_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-amber-500 h-2.5 rounded-full transition-all duration-500"
+                                <div class="h-2.5 rounded-full transition-all duration-500"
+                                     :class="barColor(indicadores.alineacion_vida)"
                                      :style="'width: ' + indicadores.alineacion_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
                                 <span x-text="'Restan: ~' + Number(indicadores.alineacion_restantes).toLocaleString() + ' km'"></span>
-                                <span class="font-bold"
-                                      :class="indicadores.alineacion_vida <= 35 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'"
-                                      x-text="indicadores.alineacion_vida <= 35 ? 'Alerta preventiva' : 'Al día'"></span>
+                                <span class="font-bold transition-colors"
+                                      :class="textColor(indicadores.alineacion_vida)"
+                                      x-text="estadoTexto(indicadores.alineacion_vida)"></span>
                             </div>
                         </div>
 
                         <!-- 5: Batería -->
-                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-sky-400/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
+                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">⚡ Batería & Alternador</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 dark:bg-sky-500/20 dark:text-sky-300">92% Salud</span>
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full border transition-colors"
+                                      :class="badgeColor(indicadores.bateria_vida)"
+                                      x-text="indicadores.bateria_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-sky-500 h-2.5 rounded-full" style="width: 92%"></div>
+                                <div class="h-2.5 rounded-full transition-all duration-500"
+                                     :class="barColor(indicadores.bateria_vida)"
+                                     :style="'width: ' + indicadores.bateria_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                <span>12.6V en reposo</span>
-                                <span class="text-emerald-600 dark:text-emerald-400 font-bold">Al día</span>
+                                <span x-text="'Restan: ~' + Number(indicadores.bateria_restantes).toLocaleString() + ' km'"></span>
+                                <span class="font-bold transition-colors"
+                                      :class="textColor(indicadores.bateria_vida)"
+                                      x-text="estadoTexto(indicadores.bateria_vida)"></span>
                             </div>
                         </div>
 
                         <!-- 6: Filtros -->
-                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-teal-400/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
+                        <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">💨 Filtro de Aire y Cabina</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200 dark:bg-teal-500/20 dark:text-teal-300">78% Vida</span>
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full border transition-colors"
+                                      :class="badgeColor(indicadores.filtros_vida)"
+                                      x-text="indicadores.filtros_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-teal-500 h-2.5 rounded-full" style="width: 78%"></div>
+                                <div class="h-2.5 rounded-full transition-all duration-500"
+                                     :class="barColor(indicadores.filtros_vida)"
+                                     :style="'width: ' + indicadores.filtros_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                <span>Flujo limpio</span>
-                                <span class="text-emerald-600 dark:text-emerald-400 font-bold">Normal</span>
+                                <span x-text="'Restan: ~' + Number(indicadores.filtros_restantes).toLocaleString() + ' km'"></span>
+                                <span class="font-bold transition-colors"
+                                      :class="textColor(indicadores.filtros_vida)"
+                                      x-text="estadoTexto(indicadores.filtros_vida)"></span>
                             </div>
                         </div>
 
@@ -771,6 +870,7 @@
                                             <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-black border"
                                                   :class="{
                                                       'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30': cita.estatus === 'Completada' || cita.estatus === 'Confirmada',
+                                                      'bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-500/20 dark:text-teal-300 dark:border-teal-500/30': cita.estatus === 'Reposición',
                                                       'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/30': cita.estatus === 'En Taller',
                                                       'bg-slate-100 text-slate-600 border-slate-200 dark:bg-white/10 dark:text-slate-400 dark:border-white/10': cita.estatus === 'Cancelada'
                                                   }"

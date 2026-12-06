@@ -24,6 +24,7 @@ Route::middleware('auth')->group(function () {
 
     // Vehículos (actualización en tiempo real)
     Route::patch('/vehiculo/kilometraje', [VehiculoController::class, 'updateKilometraje'])->name('vehiculo.kilometraje');
+    Route::post('/vehiculo/{vehiculo}/reposicion', [VehiculoController::class, 'registrarReposicion'])->name('vehiculo.reposicion');
     Route::patch('/vehiculo/{vehiculo}', [VehiculoController::class, 'update'])->name('vehiculo.update');
 
     // Citas en taller (actualización en tiempo real)

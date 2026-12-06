@@ -53,27 +53,45 @@ class Vehiculo extends Model
     }
 
     /**
-     * Calcula los indicadores preventivos de desgaste a partir del kilometraje actual.
+     * Calcula los indicadores preventivos de desgaste a partir del kilometraje actual
+     * respecto al último servicio / reposición registrado.
      */
     public function calcularIndicadores(): array
     {
         $km = max(0, (int) $this->kilometraje);
-        $proximoAceite = $this->proximo_servicio_km > $km
-            ? $this->proximo_servicio_km
-            : ((int) ceil(($km + 1) / 5000)) * 5000;
+        $ultimo = max(0, (int) $this->ultimo_servicio_km);
+        $kmDesdeServicio = max(0, $km - $ultimo);
+
+        $proximoAceite = $this->proximo_servicio_km > $ultimo
+            ? (int) $this->proximo_servicio_km
+            : ($ultimo + 5000);
 
         $kmRestantesAceite = max(0, $proximoAceite - $km);
-        $aceiteVida = (int) max(10, min(100, round(($kmRestantesAceite / 5000) * 100)));
+        $aceiteVida = (int) max(0, min(100, round(($kmRestantesAceite / 5000) * 100)));
 
-        $kmEnCicloFrenos = $km % 20000;
-        $frenosRestantes = max(0, 20000 - $kmEnCicloFrenos);
-        $frenosVida = (int) max(15, min(100, round(($frenosRestantes / 20000) * 100)));
+        $frenosRestantes = max(0, 20000 - $kmDesdeServicio);
+        $frenosVida = (int) max(0, min(100, round(($frenosRestantes / 20000) * 100)));
 
-        $kmEnCicloAlineacion = $km % 10000;
-        $alineacionRestantes = max(0, 10000 - $kmEnCicloAlineacion);
-        $alineacionVida = (int) max(15, min(100, round(($alineacionRestantes / 10000) * 100)));
+        $alineacionRestantes = max(0, 10000 - $kmDesdeServicio);
+        $alineacionVida = (int) max(0, min(100, round(($alineacionRestantes / 10000) * 100)));
 
-        $saludGeneral = (int) max(40, min(100, round(($aceiteVida * 0.45) + ($frenosVida * 0.30) + ($alineacionVida * 0.25))));
+        $coolantRestantes = max(0, 30000 - $kmDesdeServicio);
+        $coolantVida = (int) max(0, min(100, round(($coolantRestantes / 30000) * 100)));
+
+        $bateriaRestantes = max(0, 40000 - $kmDesdeServicio);
+        $bateriaVida = (int) max(0, min(100, round(($bateriaRestantes / 40000) * 100)));
+
+        $filtrosRestantes = max(0, 15000 - $kmDesdeServicio);
+        $filtrosVida = (int) max(0, min(100, round(($filtrosRestantes / 15000) * 100)));
+
+        $saludGeneral = (int) max(0, min(100, round(
+            ($aceiteVida * 0.35) +
+            ($frenosVida * 0.25) +
+            ($alineacionVida * 0.20) +
+            ($filtrosVida * 0.10) +
+            ($coolantVida * 0.05) +
+            ($bateriaVida * 0.05)
+        )));
 
         return [
             'salud_general' => $saludGeneral,
@@ -84,6 +102,12 @@ class Vehiculo extends Model
             'frenos_restantes' => $frenosRestantes,
             'alineacion_vida' => $alineacionVida,
             'alineacion_restantes' => $alineacionRestantes,
+            'coolant_vida' => $coolantVida,
+            'coolant_restantes' => $coolantRestantes,
+            'bateria_vida' => $bateriaVida,
+            'bateria_restantes' => $bateriaRestantes,
+            'filtros_vida' => $filtrosVida,
+            'filtros_restantes' => $filtrosRestantes,
         ];
     }
 }
