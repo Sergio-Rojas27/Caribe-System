@@ -33,23 +33,185 @@
         </div>
     </x-slot>
 
+    @php
+        $citasJson = $citas->map(fn ($c) => [
+            'id' => $c->id,
+            'codigo' => $c->codigo,
+            'servicio' => $c->servicio,
+            'fecha' => $c->fecha?->format('Y-m-d'),
+            'fecha_legible' => $c->fecha?->format('d/m/Y'),
+            'fecha_corta' => $c->fecha?->locale('es')->translatedFormat('D, d M'),
+            'turno' => $c->turno,
+            'vehiculo_descripcion' => $c->vehiculo_descripcion,
+            'notas' => $c->notas,
+            'estatus' => $c->estatus,
+        ])->values();
+    @endphp
+
     <div class="py-12" x-data="{ 
-        odometro: 78750, 
-        nuevoKm: '',
-        actualizarKm() {
-            if(this.nuevoKm && this.nuevoKm > this.odometro) {
-                this.odometro = parseInt(this.nuevoKm);
-                this.nuevoKm = '';
-                alert('¡Kilometraje actualizado correctamente en tu Tarjeta de Vida Vehicular!');
-            }
+        vehiculoId: {{ $vehiculo->id }},
+        vehiculoModelo: @js($vehiculo->modelo),
+        vehiculoMatricula: @js($vehiculo->matricula),
+        vehiculoAnio: @js($vehiculo->anio ?? 2020),
+        vehiculoColor: @js($vehiculo->color ?? ''),
+        editandoVehiculo: false,
+        formVehiculo: {
+            modelo: @js($vehiculo->modelo),
+            matricula: @js($vehiculo->matricula),
+            anio: @js($vehiculo->anio ?? 2020),
+            color: @js($vehiculo->color ?? '')
         },
+        guardandoVehiculo: false,
+        mensajeVehiculo: '',
+        errorVehiculo: '',
+
+        odometro: {{ (int) $vehiculo->kilometraje }},
+        ultimoServicioKm: {{ (int) $vehiculo->ultimo_servicio_km }},
+        indicadores: @js($indicadores),
+        nuevoKm: '',
+        guardandoKm: false,
+        mensajeKm: '',
+        errorKm: '',
+
+        citas: @js($citasJson),
+        hoy: '{{ date('Y-m-d') }}',
+        get proximaCita() {
+            return this.citas.find(c => (c.estatus === 'Confirmada' || c.estatus === 'En Taller') && c.fecha >= this.hoy) || null;
+        },
+
         citaServicio: 'Mantenimiento Preventivo Integral',
         citaFecha: '{{ date('Y-m-d', strtotime('+2 days')) }}',
         citaTurno: 'Mañana (8:00 AM - 12:00 PM)',
         citaNotas: '',
+        guardandoCita: false,
         citaEnviada: false,
-        agendar() {
-            this.citaEnviada = true;
+        ultimaCita: null,
+        errorCita: '',
+
+        async actualizarKm() {
+            this.errorKm = '';
+            this.mensajeKm = '';
+            const kmSumar = parseInt(this.nuevoKm);
+            if (!kmSumar || kmSumar <= 0) {
+                this.errorKm = 'Ingresa una cantidad de kilómetros mayor a 0 para sumar.';
+                return;
+            }
+            this.guardandoKm = true;
+            try {
+                const res = await fetch('{{ route('vehiculo.kilometraje') }}', {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({
+                        vehiculo_id: this.vehiculoId,
+                        kilometros: kmSumar
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.errorKm = data.message || 'No se pudo actualizar el kilometraje.';
+                    return;
+                }
+                this.odometro = parseInt(data.vehiculo.kilometraje);
+                this.indicadores = data.indicadores;
+                this.nuevoKm = '';
+                this.mensajeKm = data.message;
+                setTimeout(() => this.mensajeKm = '', 4000);
+            } catch (e) {
+                this.errorKm = 'Error de conexión al guardar en la base de datos.';
+            } finally {
+                this.guardandoKm = false;
+            }
+        },
+
+        async guardarVehiculo() {
+            this.errorVehiculo = '';
+            this.mensajeVehiculo = '';
+            this.guardandoVehiculo = true;
+            try {
+                const res = await fetch('/vehiculo/' + this.vehiculoId, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify(this.formVehiculo)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.errorVehiculo = data.message || 'Verifica los datos del vehículo.';
+                    return;
+                }
+                this.vehiculoModelo = data.vehiculo.modelo;
+                this.vehiculoMatricula = data.vehiculo.matricula;
+                this.vehiculoAnio = data.vehiculo.anio || '';
+                this.vehiculoColor = data.vehiculo.color || '';
+                this.indicadores = data.indicadores;
+                this.editandoVehiculo = false;
+                this.mensajeVehiculo = data.message;
+                setTimeout(() => this.mensajeVehiculo = '', 4000);
+            } catch (e) {
+                this.errorVehiculo = 'Error de conexión al actualizar vehículo.';
+            } finally {
+                this.guardandoVehiculo = false;
+            }
+        },
+
+        async agendar() {
+            this.errorCita = '';
+            this.guardandoCita = true;
+            try {
+                const res = await fetch('{{ route('citas.store') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({
+                        vehiculo_id: this.vehiculoId,
+                        servicio: this.citaServicio,
+                        fecha: this.citaFecha,
+                        turno: this.citaTurno,
+                        notas: this.citaNotas
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    const firstErr = data.errors ? Object.values(data.errors)[0][0] : null;
+                    this.errorCita = firstErr || data.message || 'No se pudo registrar la cita.';
+                    return;
+                }
+                this.ultimaCita = data.cita;
+                this.citas.unshift(data.cita);
+                this.citaNotas = '';
+                this.citaEnviada = true;
+            } catch (e) {
+                this.errorCita = 'Error de conexión al registrar la cita.';
+            } finally {
+                this.guardandoCita = false;
+            }
+        },
+
+        async cancelarCita(id) {
+            try {
+                const res = await fetch('/citas/' + id + '/cancelar', {
+                    method: 'PATCH',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    }
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    const idx = this.citas.findIndex(c => c.id === id);
+                    if (idx !== -1) this.citas[idx] = data.cita;
+                }
+            } catch (e) {}
         }
     }">
         <div class="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 space-y-12 sm:space-y-16">
@@ -62,14 +224,20 @@
                     <div class="absolute -right-8 -top-8 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition-all"></div>
                     <div class="flex items-center justify-between mb-4">
                         <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">Salud General</span>
-                        <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30 text-xs font-black shadow-2xs">
-                            94%
+                        <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30 text-xs font-black shadow-2xs"
+                              x-text="indicadores.salud_general + '%'">
+                            {{ $indicadores['salud_general'] }}%
                         </span>
                     </div>
-                    <div class="text-2xl font-black text-slate-900 dark:text-white">Estado Óptimo</div>
-                    <p class="text-xs text-slate-600 dark:text-slate-400 mt-1 font-medium">Toyota Corolla • AB123CD</p>
+                    <div class="text-2xl font-black text-slate-900 dark:text-white"
+                         x-text="indicadores.salud_general >= 80 ? 'Estado Óptimo' : (indicadores.salud_general >= 60 ? 'Atención Media' : 'Requiere Taller')">
+                        Estado Óptimo
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-400 mt-1 font-medium"
+                       x-text="vehiculoModelo + ' • ' + vehiculoMatricula"></p>
                     <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 mt-4 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                        <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-2.5 rounded-full" style="width: 94%"></div>
+                        <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-2.5 rounded-full transition-all duration-500"
+                             :style="'width: ' + indicadores.salud_general + '%'"></div>
                     </div>
                 </div>
 
@@ -78,14 +246,17 @@
                     <div class="absolute -right-8 -top-8 w-24 h-24 bg-caribe-red/10 dark:bg-caribe-red/20 rounded-full blur-2xl group-hover:bg-caribe-red/30 transition-all"></div>
                     <div class="flex items-center justify-between mb-4">
                         <span class="text-xs font-bold uppercase tracking-wider text-caribe-red dark:text-red-300">Alerta Preventiva</span>
-                        <span class="px-2.5 py-1 rounded-full bg-red-100 text-caribe-red border border-red-300 dark:bg-red-500/30 dark:text-red-200 dark:border-red-500/40 text-[10px] font-black uppercase tracking-wider shadow-2xs">
+                        <span class="px-2.5 py-1 rounded-full bg-red-100 text-caribe-red border border-red-300 dark:bg-red-500/30 dark:text-red-200 dark:border-red-500/40 text-[10px] font-black uppercase tracking-wider shadow-2xs"
+                              x-text="indicadores.km_restantes_aceite <= 1500 ? '¡Próximo!' : 'Al día'">
                             ¡Próximo!
                         </span>
                     </div>
-                    <div class="text-2xl font-black text-caribe-red dark:text-white">En 1,250 km</div>
+                    <div class="text-2xl font-black text-caribe-red dark:text-white"
+                         x-text="'En ' + Number(indicadores.km_restantes_aceite).toLocaleString() + ' km'"></div>
                     <p class="text-xs text-slate-700 dark:text-red-200 mt-1 font-medium">Aceite 10W-30 & Filtro Sellado</p>
                     <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 mt-4 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                        <div class="bg-gradient-to-r from-amber-500 to-caribe-red h-2.5 rounded-full" style="width: 82%"></div>
+                        <div class="bg-gradient-to-r from-amber-500 to-caribe-red h-2.5 rounded-full transition-all duration-500"
+                             :style="'width: ' + indicadores.aceite_vida + '%'"></div>
                     </div>
                 </div>
 
@@ -98,30 +269,44 @@
                             📅
                         </span>
                     </div>
-                    <div class="text-2xl font-black text-slate-900 dark:text-white">Jueves, 10:00 AM</div>
-                    <p class="text-xs text-caribe-blueNavy dark:text-sky-200 mt-1 font-semibold">Mantenimiento Preventivo & Frenos</p>
-                    <div class="mt-4 flex items-center gap-2 text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse"></span>
-                        Turno Confirmado en Recinto
-                    </div>
+                    <template x-if="proximaCita">
+                        <div>
+                            <div class="text-xl font-black text-slate-900 dark:text-white capitalize" x-text="proximaCita.fecha_legible"></div>
+                            <p class="text-xs text-caribe-blueNavy dark:text-sky-200 mt-1 font-semibold truncate" x-text="proximaCita.servicio"></p>
+                            <div class="mt-4 flex items-center gap-2 text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse"></span>
+                                <span x-text="proximaCita.codigo + ' • ' + proximaCita.estatus"></span>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="!proximaCita">
+                        <div>
+                            <div class="text-xl font-black text-slate-900 dark:text-white">Sin Cita Activa</div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">Agenda tu próximo turno abajo</p>
+                            <a href="#agendar-cita" class="mt-4 inline-flex items-center gap-1.5 text-[11px] text-caribe-red dark:text-caribe-redLight font-bold hover:underline">
+                                <span>Reservar ahora →</span>
+                            </a>
+                        </div>
+                    </template>
                 </div>
 
                 <!-- KPI 4: Historial en Recinto -->
                 <div class="p-6 rounded-3xl bg-white border-2 border-slate-300/80 border-t-4 border-t-slate-800 dark:border-t-slate-400 shadow-lg shadow-slate-200/80 dark:bg-gradient-to-br dark:from-[#0F1E36] dark:to-[#07162C] dark:border-slate-700 dark:shadow-none relative overflow-hidden group hover:-translate-y-1 hover:shadow-xl transition-all duration-300">
                     <div class="flex items-center justify-between mb-4">
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Servicios en Taller</span>
-                        <span class="w-8 h-8 rounded-xl bg-slate-100 text-slate-800 dark:bg-white/10 dark:text-white flex items-center justify-center font-black text-xs border border-slate-300 dark:border-white/10 shadow-2xs">
-                            6
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Citas Registradas</span>
+                        <span class="w-8 h-8 rounded-xl bg-slate-100 text-slate-800 dark:bg-white/10 dark:text-white flex items-center justify-center font-black text-xs border border-slate-300 dark:border-white/10 shadow-2xs"
+                              x-text="citas.length">
+                            {{ $citas->count() }}
                         </span>
                     </div>
                     <div class="text-2xl font-black text-slate-900 dark:text-white">100% Garantía</div>
                     <p class="text-xs text-slate-600 dark:text-slate-400 mt-1 font-medium">Repuestos & Mano de Obra</p>
-                    <div class="mt-4 text-[11px] text-caribe-blueAtlantic dark:text-sky-400 font-bold flex items-center gap-1.5">
-                        <span>Historial verificado en sistema</span>
+                    <a href="#historial-citas" class="mt-4 text-[11px] text-caribe-blueAtlantic dark:text-sky-400 font-bold flex items-center gap-1.5 hover:underline">
+                        <span>Ver historial en sistema</span>
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                         </svg>
-                    </div>
+                    </a>
                 </div>
 
             </div>
@@ -150,34 +335,72 @@
                             <div class="w-12 h-12 rounded-xl bg-caribe-red text-white flex items-center justify-center font-black text-lg shadow-md">
                                 🚗
                             </div>
-                            <div>
-                                <div class="text-[10px] text-slate-300 uppercase font-bold tracking-wider">Unidad Vinculada</div>
-                                <div class="text-base font-black text-white">Toyota Corolla GLi 1.8L</div>
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between gap-3">
+                                    <span class="text-[10px] text-slate-300 uppercase font-bold tracking-wider">Unidad Vinculada</span>
+                                    <button type="button" @click="editandoVehiculo = !editandoVehiculo" class="text-[10px] font-bold text-sky-300 hover:text-white underline cursor-pointer">
+                                        <span x-text="editandoVehiculo ? 'Cerrar' : 'Editar'"></span>
+                                    </button>
+                                </div>
+                                <div class="text-base font-black text-white" x-text="vehiculoModelo"></div>
                                 <div class="flex items-center gap-2.5 text-xs mt-1">
-                                    <span class="px-2 py-0.5 rounded bg-white text-slate-900 font-mono font-bold text-[10px] shadow-xs">PLACA: AB123CD</span>
-                                    <span class="text-slate-300 text-[11px] font-medium">Año: 2018</span>
+                                    <span class="px-2 py-0.5 rounded bg-white text-slate-900 font-mono font-bold text-[10px] shadow-xs" x-text="'PLACA: ' + vehiculoMatricula"></span>
+                                    <span class="text-slate-300 text-[11px] font-medium" x-show="vehiculoAnio" x-text="'Año: ' + vehiculoAnio"></span>
+                                    <span class="text-slate-300 text-[11px] font-medium" x-show="vehiculoColor" x-text="'• ' + vehiculoColor"></span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
+                    <!-- Editor rápido de datos del vehículo -->
+                    <div x-show="editandoVehiculo" x-transition class="mt-6 p-5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 space-y-4" style="display: none;">
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-200 mb-1">Modelo</label>
+                                <input type="text" x-model="formVehiculo.modelo" class="w-full py-2 px-3 rounded-xl bg-slate-900/70 border border-white/20 text-white text-xs font-semibold outline-none focus:border-sky-400">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-200 mb-1">Matrícula</label>
+                                <input type="text" x-model="formVehiculo.matricula" class="w-full py-2 px-3 rounded-xl bg-slate-900/70 border border-white/20 text-white text-xs font-semibold uppercase outline-none focus:border-sky-400">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-200 mb-1">Año</label>
+                                <input type="number" x-model="formVehiculo.anio" min="1950" max="{{ date('Y') + 1 }}" class="w-full py-2 px-3 rounded-xl bg-slate-900/70 border border-white/20 text-white text-xs font-semibold outline-none focus:border-sky-400">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-200 mb-1">Color</label>
+                                <input type="text" x-model="formVehiculo.color" placeholder="Ej. Blanco" class="w-full py-2 px-3 rounded-xl bg-slate-900/70 border border-white/20 text-white text-xs font-semibold outline-none focus:border-sky-400">
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <span x-show="errorVehiculo" x-text="errorVehiculo" class="text-xs font-bold text-red-300"></span>
+                            <div class="ml-auto flex items-center gap-2">
+                                <button type="button" @click="guardarVehiculo()" :disabled="guardandoVehiculo" class="px-4 py-2 rounded-xl bg-caribe-red hover:bg-caribe-darkRed text-white text-xs font-bold transition cursor-pointer disabled:opacity-60">
+                                    <span x-text="guardandoVehiculo ? 'Guardando...' : 'Guardar Vehículo'"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div x-show="mensajeVehiculo" x-transition class="mt-4 px-4 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold" x-text="mensajeVehiculo" style="display: none;"></div>
+
                     <!-- Datos Rápidos de Odómetro -->
                     <div class="mt-8 pt-6 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-6 text-xs">
                         <div>
                             <span class="text-slate-300 block font-medium">Odómetro Actual:</span>
-                            <span class="text-lg font-mono font-black text-white" x-text="odometro.toLocaleString() + ' km'">78,750 km</span>
+                            <span class="text-lg font-mono font-black text-white" x-text="Number(odometro).toLocaleString() + ' km'"></span>
                         </div>
                         <div>
                             <span class="text-slate-300 block font-medium">Último Servicio en Recinto:</span>
-                            <span class="text-sm font-bold text-white">75,000 km</span>
+                            <span class="text-sm font-bold text-white" x-text="Number(ultimoServicioKm).toLocaleString() + ' km'"></span>
                         </div>
                         <div>
                             <span class="text-slate-300 block font-medium">Próximo Cambio de Aceite:</span>
-                            <span class="text-sm font-bold text-caribe-redLight">80,000 km</span>
+                            <span class="text-sm font-bold text-caribe-redLight" x-text="Number(indicadores.proximo_aceite_km).toLocaleString() + ' km'"></span>
                         </div>
                         <div>
-                            <span class="text-slate-300 block font-medium">Técnico Asignado:</span>
-                            <span class="text-sm font-bold text-white">Ing. Taller Caribe</span>
+                            <span class="text-slate-300 block font-medium">Dueño Registrado:</span>
+                            <span class="text-sm font-bold text-white">{{ Auth::user()->name }}</span>
                         </div>
                     </div>
                 </div>
@@ -188,19 +411,27 @@
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
                             <h3 class="text-lg font-black text-slate-900 dark:text-white">Estado de Salud Preventivo</h3>
-                            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Semáforo de vida útil de consumibles y piezas clave.</p>
+                            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Semáforo de vida útil de consumibles y piezas clave en tiempo real.</p>
                         </div>
 
-                        <!-- Actualizador de Km -->
-                        <div class="flex items-center gap-2.5">
-                            <input type="number" 
-                                   x-model="nuevoKm" 
-                                   placeholder="Nuevo kilometraje..." 
-                                   class="text-xs py-2.5 px-4 bg-white border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white rounded-xl w-44 focus:ring-1 focus:ring-sky-400 outline-none transition shadow-2xs font-semibold" />
-                            <button @click="actualizarKm()" 
-                                    class="text-xs font-bold px-4 py-2.5 bg-caribe-red hover:bg-caribe-darkRed text-white rounded-xl transition shadow-md shadow-caribe-red/25 cursor-pointer">
-                                Actualizar
-                            </button>
+                        <!-- Sumador de Km -->
+                        <div class="flex flex-col items-end gap-1.5">
+                            <div class="flex items-center gap-2.5">
+                                <input type="number" 
+                                       min="1"
+                                       x-model="nuevoKm" 
+                                       @keydown.enter.prevent="actualizarKm()"
+                                       placeholder="Km a sumar (ej. 150)..." 
+                                       class="text-xs py-2.5 px-4 bg-white border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white rounded-xl w-48 focus:ring-1 focus:ring-sky-400 outline-none transition shadow-2xs font-semibold" />
+                                <button type="button"
+                                        @click="actualizarKm()" 
+                                        :disabled="guardandoKm"
+                                        class="text-xs font-bold px-4 py-2.5 bg-caribe-red hover:bg-caribe-darkRed text-white rounded-xl transition shadow-md shadow-caribe-red/25 cursor-pointer disabled:opacity-60">
+                                    <span x-text="guardandoKm ? 'Sumando...' : '+ Sumar Km'"></span>
+                                </button>
+                            </div>
+                            <span x-show="errorKm" x-text="errorKm" class="text-[11px] font-bold text-caribe-red" style="display: none;"></span>
+                            <span x-show="mensajeKm" x-text="'✓ ' + mensajeKm" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400" style="display: none;"></span>
                         </div>
                     </div>
 
@@ -210,14 +441,18 @@
                         <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-caribe-red/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">🛢️ Aceite Semi-Sintético</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-red-100 text-caribe-red border border-red-200 dark:bg-red-500/20 dark:text-red-300">82% Vida</span>
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-red-100 text-caribe-red border border-red-200 dark:bg-red-500/20 dark:text-red-300"
+                                      x-text="indicadores.aceite_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-gradient-to-r from-amber-500 to-caribe-red h-2.5 rounded-full" style="width: 82%"></div>
+                                <div class="bg-gradient-to-r from-amber-500 to-caribe-red h-2.5 rounded-full transition-all duration-500"
+                                     :style="'width: ' + indicadores.aceite_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                <span>Restan: ~1,250 km</span>
-                                <span class="text-caribe-red font-bold">Cambio próximo</span>
+                                <span x-text="'Restan: ~' + Number(indicadores.km_restantes_aceite).toLocaleString() + ' km'"></span>
+                                <span class="font-bold"
+                                      :class="indicadores.km_restantes_aceite <= 1500 ? 'text-caribe-red' : 'text-emerald-600 dark:text-emerald-400'"
+                                      x-text="indicadores.km_restantes_aceite <= 1500 ? 'Cambio próximo' : 'Óptimo'"></span>
                             </div>
                         </div>
 
@@ -225,14 +460,18 @@
                         <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-caribe-blueAtlantic/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">🛑 Pastillas Cerámicas</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-sky-100 text-caribe-blueNavy border border-sky-200 dark:bg-sky-500/20 dark:text-sky-300">65% Vida</span>
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-sky-100 text-caribe-blueNavy border border-sky-200 dark:bg-sky-500/20 dark:text-sky-300"
+                                      x-text="indicadores.frenos_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-gradient-to-r from-sky-500 to-caribe-blueAtlantic h-2.5 rounded-full" style="width: 65%"></div>
+                                <div class="bg-gradient-to-r from-sky-500 to-caribe-blueAtlantic h-2.5 rounded-full transition-all duration-500"
+                                     :style="'width: ' + indicadores.frenos_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                <span>Restan: ~6,500 km</span>
-                                <span class="text-emerald-600 dark:text-emerald-400 font-bold">Seguro</span>
+                                <span x-text="'Restan: ~' + Number(indicadores.frenos_restantes).toLocaleString() + ' km'"></span>
+                                <span class="font-bold"
+                                      :class="indicadores.frenos_vida <= 30 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'"
+                                      x-text="indicadores.frenos_vida <= 30 ? 'Revisar pronto' : 'Seguro'"></span>
                             </div>
                         </div>
 
@@ -255,14 +494,18 @@
                         <div class="p-5 rounded-2xl bg-white border-2 border-slate-200/90 shadow-md hover:shadow-xl hover:border-amber-400/50 dark:bg-white/5 dark:border-white/10 dark:hover:bg-white/10 dark:shadow-none space-y-3.5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">🔄 Alineación & Rotación</span>
-                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-500/20 dark:text-amber-300">35% Vida</span>
+                                <span class="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-500/20 dark:text-amber-300"
+                                      x-text="indicadores.alineacion_vida + '% Vida'"></span>
                             </div>
                             <div class="w-full bg-slate-200/80 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden border border-slate-300/80 dark:border-white/5">
-                                <div class="bg-amber-500 h-2.5 rounded-full" style="width: 35%"></div>
+                                <div class="bg-amber-500 h-2.5 rounded-full transition-all duration-500"
+                                     :style="'width: ' + indicadores.alineacion_vida + '%'"></div>
                             </div>
                             <div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                <span>Restan: ~800 km</span>
-                                <span class="text-amber-600 dark:text-amber-400 font-bold">Alerta preventiva</span>
+                                <span x-text="'Restan: ~' + Number(indicadores.alineacion_restantes).toLocaleString() + ' km'"></span>
+                                <span class="font-bold"
+                                      :class="indicadores.alineacion_vida <= 35 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'"
+                                      x-text="indicadores.alineacion_vida <= 35 ? 'Alerta preventiva' : 'Al día'"></span>
                             </div>
                         </div>
 
@@ -307,7 +550,7 @@
                             <div>
                                 <h5 class="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">Recomendación del Taller Caribe</h5>
                                 <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                                    "Tu Toyota Corolla se mantiene en excelente condición. Te recomendamos realizar la rotación y balanceo en tu próxima visita para prolongar la vida útil de tus neumáticos en las vías de Margarita."
+                                    "Tu <span class="font-bold" x-text="vehiculoModelo"></span> se mantiene monitoreado. Te recomendamos mantener al día tu próximo servicio a los <span class="font-bold" x-text="Number(indicadores.proximo_aceite_km).toLocaleString() + ' km'"></span> para prolongar la vida útil de tu motor en Margarita."
                                 </p>
                             </div>
                         </div>
@@ -337,7 +580,7 @@
                 </div>
 
                 <!-- Confirmación de Cita -->
-                <div x-show="citaEnviada" 
+                <div x-show="citaEnviada && ultimaCita" 
                      x-transition 
                      class="p-6 rounded-2xl bg-emerald-50 border-2 border-emerald-300 text-emerald-950 dark:bg-emerald-950/80 dark:border-emerald-500/40 dark:text-emerald-200 mb-8 shadow-md"
                      style="display: none;">
@@ -348,15 +591,15 @@
                         <div class="flex-1">
                             <h4 class="text-base font-bold text-slate-900 dark:text-white">¡Cita Registrada con Éxito en Caribe Atlántico!</h4>
                             <p class="text-xs text-emerald-900 dark:text-emerald-300 mt-1">
-                                Solicitud para <strong x-text="citaServicio"></strong> el día <strong x-text="citaFecha"></strong> (<span x-text="citaTurno"></span>) con código <strong>#CITA-2026-8842</strong>.
+                                Solicitud para <strong x-text="ultimaCita?.servicio"></strong> el día <strong x-text="ultimaCita?.fecha_legible"></strong> (<span x-text="ultimaCita?.turno"></span>) con código <strong x-text="'#' + (ultimaCita?.codigo ?? '')"></strong>.
                             </p>
                             <div class="mt-4 flex flex-wrap items-center gap-4">
-                                <a :href="'https://wa.me/584122050350?text=' + encodeURIComponent('Hola Multiservicios Caribe Atlántico, he reservado una cita para mi Toyota Corolla AB123CD para el servicio de: ' + citaServicio + ' el día ' + citaFecha + ' (' + citaTurno + '). Código: #CITA-2026-8842')" 
+                                <a :href="'https://wa.me/584122050350?text=' + encodeURIComponent('Hola Multiservicios Caribe Atlántico, he reservado una cita para mi ' + vehiculoModelo + ' (' + vehiculoMatricula + ') para el servicio de: ' + (ultimaCita?.servicio ?? '') + ' el día ' + (ultimaCita?.fecha_legible ?? '') + ' (' + (ultimaCita?.turno ?? '') + '). Código: #' + (ultimaCita?.codigo ?? ''))" 
                                    target="_blank" 
                                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md transition">
                                     <span>Confirmar por WhatsApp Inmediato</span>
                                 </a>
-                                <button @click="citaEnviada = false" class="text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline">
+                                <button type="button" @click="citaEnviada = false" class="text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline cursor-pointer">
                                     Agendar otra cita
                                 </button>
                             </div>
@@ -430,6 +673,7 @@
                             </label>
                             <input type="date" 
                                    x-model="citaFecha" 
+                                   min="{{ date('Y-m-d') }}"
                                    required 
                                    class="w-full py-3 px-4 rounded-xl bg-slate-50 border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white text-xs font-semibold focus:border-sky-400 outline-none shadow-2xs" />
                         </div>
@@ -449,11 +693,23 @@
                                 Vehículo Registrado
                             </label>
                             <input type="text" 
-                                   value="Toyota Corolla GLi (AB123CD)" 
+                                   :value="vehiculoModelo + ' (' + vehiculoMatricula + ')'" 
                                    readonly 
                                    class="w-full py-3 px-4 rounded-xl bg-slate-100 border-2 border-slate-300 text-slate-700 dark:bg-slate-900/60 dark:border-slate-800 dark:text-slate-400 text-xs font-bold cursor-not-allowed shadow-2xs" />
                         </div>
                     </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+                            Notas o Síntomas del Vehículo (Opcional)
+                        </label>
+                        <input type="text"
+                               x-model="citaNotas"
+                               placeholder="Ej. Ruido leve al frenar o revisión de presión de cauchos..."
+                               class="w-full py-3 px-4 rounded-xl bg-slate-50 border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white text-xs font-semibold focus:border-sky-400 outline-none shadow-2xs" />
+                    </div>
+
+                    <div x-show="errorCita" x-text="errorCita" class="p-3 rounded-xl bg-red-50 border border-red-200 text-caribe-red dark:bg-red-950/60 dark:border-red-500/40 dark:text-red-300 text-xs font-bold" style="display: none;"></div>
 
                     <div class="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                         <span class="text-xs text-slate-600 dark:text-slate-400 font-medium">
@@ -461,8 +717,9 @@
                         </span>
 
                         <button type="submit" 
-                                class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-caribe-red hover:bg-caribe-darkRed text-white text-xs font-extrabold uppercase tracking-wider shadow-xl shadow-caribe-red/30 transition transform hover:-translate-y-0.5 cursor-pointer">
-                            Confirmar Cita en Taller
+                                :disabled="guardandoCita"
+                                class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-caribe-red hover:bg-caribe-darkRed text-white text-xs font-extrabold uppercase tracking-wider shadow-xl shadow-caribe-red/30 transition transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-60">
+                            <span x-text="guardandoCita ? 'Guardando Cita...' : 'Confirmar Cita en Taller'"></span>
                         </button>
                     </div>
 
@@ -470,12 +727,12 @@
 
             </div>
 
-            <!-- SECCIÓN: HISTORIAL DE SERVICIOS PREVIOS -->
-            <div class="bg-white border-2 border-slate-200/90 shadow-2xl dark:bg-[#0A192F] dark:border-slate-800 dark:shadow-xl rounded-3xl p-8 transition-colors">
+            <!-- SECCIÓN: HISTORIAL DE CITAS Y ÓRDENES EN TIEMPO REAL -->
+            <div id="historial-citas" class="bg-white border-2 border-slate-200/90 shadow-2xl dark:bg-[#0A192F] dark:border-slate-800 dark:shadow-xl rounded-3xl p-8 transition-colors">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-white/10">
                     <div>
-                        <h3 class="text-xl font-black text-slate-900 dark:text-white">Historial de Órdenes de Servicio</h3>
-                        <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Intervenciones realizadas con repuestos y fluidos certificados.</p>
+                        <h3 class="text-xl font-black text-slate-900 dark:text-white">Mis Citas & Órdenes de Servicio</h3>
+                        <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Sincronizado en tiempo real con el sistema de taller.</p>
                     </div>
                     <span class="text-xs font-black px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border-2 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30 shadow-2xs">
                         Garantía Caribe Vigente
@@ -486,51 +743,49 @@
                     <table class="w-full text-left text-xs">
                         <thead>
                             <tr class="border-b-2 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-400 font-black uppercase tracking-wider text-[11px] bg-slate-50 dark:bg-transparent">
-                                <th class="py-3 px-3">Nº Orden</th>
+                                <th class="py-3 px-3">Código</th>
                                 <th class="py-3 px-3">Fecha</th>
                                 <th class="py-3 px-3">Servicio</th>
-                                <th class="py-3 px-3">Kilometraje</th>
-                                <th class="py-3 px-3">Insumos Utilizados</th>
+                                <th class="py-3 px-3">Vehículo</th>
+                                <th class="py-3 px-3">Turno</th>
                                 <th class="py-3 px-3 text-right">Estatus</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200 dark:divide-slate-800/60 font-medium text-slate-800 dark:text-slate-300">
-                            <tr class="hover:bg-slate-50/80 dark:hover:bg-white/5 transition-colors">
-                                <td class="py-4 px-3 font-mono font-bold text-slate-900 dark:text-white">#ORD-849</td>
-                                <td class="py-4 px-3 text-slate-600 dark:text-slate-400">15/08/2026</td>
-                                <td class="py-4 px-3 font-bold text-slate-900 dark:text-white">Cambio de Aceite 10W-30 & Filtro</td>
-                                <td class="py-4 px-3 font-semibold">75,000 km</td>
-                                <td class="py-4 px-3 text-slate-600 dark:text-slate-400">Motul 4100 + Filtro Sellado</td>
-                                <td class="py-4 px-3 text-right">
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 text-[10px] font-black">
-                                        Completado
-                                    </span>
-                                </td>
-                            </tr>
-                            <tr class="hover:bg-slate-50/80 dark:hover:bg-white/5 transition-colors">
-                                <td class="py-4 px-3 font-mono font-bold text-slate-900 dark:text-white">#ORD-792</td>
-                                <td class="py-4 px-3 text-slate-600 dark:text-slate-400">22/04/2026</td>
-                                <td class="py-4 px-3 font-bold text-slate-900 dark:text-white">Escaneo Computarizado & Afinación</td>
-                                <td class="py-4 px-3 font-semibold">70,200 km</td>
-                                <td class="py-4 px-3 text-slate-600 dark:text-slate-400">Limpieza por ultrasonido</td>
-                                <td class="py-4 px-3 text-right">
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 text-[10px] font-black">
-                                        Completado
-                                    </span>
-                                </td>
-                            </tr>
-                            <tr class="hover:bg-slate-50/80 dark:hover:bg-white/5 transition-colors">
-                                <td class="py-4 px-3 font-mono font-bold text-slate-900 dark:text-white">#ORD-710</td>
-                                <td class="py-4 px-3 text-slate-600 dark:text-slate-400">10/11/2025</td>
-                                <td class="py-4 px-3 font-bold text-slate-900 dark:text-white">Pastillas de Freno Delanteras</td>
-                                <td class="py-4 px-3 font-semibold">64,500 km</td>
-                                <td class="py-4 px-3 text-slate-600 dark:text-slate-400">Pastillas Cerámicas + Rectificación</td>
-                                <td class="py-4 px-3 text-right">
-                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 text-[10px] font-black">
-                                        Completado
-                                    </span>
-                                </td>
-                            </tr>
+                            <template x-if="citas.length === 0">
+                                <tr>
+                                    <td colspan="6" class="py-8 text-center text-slate-500 dark:text-slate-400">
+                                        Aún no tienes citas registradas. ¡Agenda tu primera cita en el formulario superior!
+                                    </td>
+                                </tr>
+                            </template>
+                            <template x-for="cita in citas" :key="cita.id">
+                                <tr class="hover:bg-slate-50/80 dark:hover:bg-white/5 transition-colors">
+                                    <td class="py-4 px-3 font-mono font-bold text-slate-900 dark:text-white" x-text="'#' + cita.codigo"></td>
+                                    <td class="py-4 px-3 text-slate-600 dark:text-slate-400" x-text="cita.fecha_legible"></td>
+                                    <td class="py-4 px-3 font-bold text-slate-900 dark:text-white" x-text="cita.servicio"></td>
+                                    <td class="py-4 px-3 font-semibold" x-text="cita.vehiculo_descripcion"></td>
+                                    <td class="py-4 px-3 text-slate-600 dark:text-slate-400" x-text="cita.turno"></td>
+                                    <td class="py-4 px-3 text-right">
+                                        <div class="inline-flex items-center gap-2">
+                                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-black border"
+                                                  :class="{
+                                                      'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30': cita.estatus === 'Completada' || cita.estatus === 'Confirmada',
+                                                      'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/30': cita.estatus === 'En Taller',
+                                                      'bg-slate-100 text-slate-600 border-slate-200 dark:bg-white/10 dark:text-slate-400 dark:border-white/10': cita.estatus === 'Cancelada'
+                                                  }"
+                                                  x-text="cita.estatus"></span>
+                                            <button type="button"
+                                                    x-show="cita.estatus === 'Confirmada'"
+                                                    @click="cancelarCita(cita.id)"
+                                                    title="Cancelar cita"
+                                                    class="text-[10px] font-bold text-caribe-red hover:underline cursor-pointer">
+                                                Cancelar
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </template>
                         </tbody>
                     </table>
                 </div>

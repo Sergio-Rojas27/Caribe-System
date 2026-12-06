@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Models\Vehiculo;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,6 +52,16 @@ class RegisteredUserController extends Controller
             'matricula'       => strtoupper($request->matricula),
             'email'           => $request->email,
             'password'        => Hash::make($request->password),
+        ]);
+
+        Vehiculo::create([
+            'user_id'             => $user->id,
+            'modelo'              => $request->modelo_vehiculo,
+            'matricula'           => strtoupper($request->matricula),
+            'kilometraje'         => 0,
+            'ultimo_servicio_km'  => 0,
+            'proximo_servicio_km' => 5000,
+            'salud_general'       => 100,
         ]);
 
         event(new Registered($user));

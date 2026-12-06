@@ -36,15 +36,50 @@
           servicioSeleccionado: 'Mantenimiento Preventivo Integral',
           turnoSeleccionado: 'Mañana (8:00 AM - 12:00 PM)',
           citaFecha: '{{ date('Y-m-d', strtotime('+1 day')) }}',
-          citaNombre: '',
-          citaTelefono: '',
+          citaNombre: @js(auth()->check() ? auth()->user()->name : ''),
+          citaTelefono: @js(auth()->check() ? (auth()->user()->telefono ?? '') : ''),
+          citaVehiculo: @js(auth()->check() ? trim((auth()->user()->modelo_vehiculo ?? '') . (auth()->user()->matricula ? ' (' . auth()->user()->matricula . ')' : '')) : ''),
           citaConfirmada: false,
-          confirmarCita() {
+          citaCodigo: '',
+          guardandoCita: false,
+          errorCita: '',
+          async confirmarCita() {
+              this.errorCita = '';
               if(!this.citaNombre || !this.citaTelefono) {
-                  alert('Por favor escribe tu nombre y teléfono para procesar tu turno.');
+                  this.errorCita = 'Por favor escribe tu nombre y teléfono para procesar tu turno.';
                   return;
               }
-              this.citaConfirmada = true;
+              this.guardandoCita = true;
+              try {
+                  const res = await fetch('{{ route('citas.publica') }}', {
+                      method: 'POST',
+                      headers: {
+                          'Content-Type': 'application/json',
+                          'Accept': 'application/json',
+                          'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                      },
+                      body: JSON.stringify({
+                          servicio: this.servicioSeleccionado,
+                          fecha: this.citaFecha,
+                          turno: this.turnoSeleccionado,
+                          nombre_cliente: this.citaNombre,
+                          telefono_cliente: this.citaTelefono,
+                          vehiculo_descripcion: this.citaVehiculo
+                      })
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                      const firstErr = data.errors ? Object.values(data.errors)[0][0] : null;
+                      this.errorCita = firstErr || data.message || 'No se pudo procesar tu turno.';
+                      return;
+                  }
+                  this.citaCodigo = data.cita.codigo;
+                  this.citaConfirmada = true;
+              } catch (e) {
+                  this.errorCita = 'Error de conexión al guardar la cita.';
+              } finally {
+                  this.guardandoCita = false;
+              }
           }
       }">
 
@@ -938,15 +973,15 @@
                         <div class="flex-1">
                             <h3 class="text-base font-bold text-slate-900 dark:text-white">¡Turno Solicitado con Éxito!</h3>
                             <p class="text-xs text-emerald-900 dark:text-emerald-300 mt-1">
-                                Gracias, <strong x-text="citaNombre"></strong>. Tu cita para <strong x-text="servicioSeleccionado"></strong> ha sido registrada para el día <strong x-text="citaFecha"></strong> (<span x-text="turnoSeleccionado"></span>).
+                                Gracias, <strong x-text="citaNombre"></strong>. Tu cita para <strong x-text="servicioSeleccionado"></strong> ha sido registrada para el día <strong x-text="citaFecha"></strong> (<span x-text="turnoSeleccionado"></span>) con código <strong x-text="'#' + citaCodigo"></strong>.
                             </p>
                             <div class="mt-4 flex flex-wrap items-center gap-4">
-                                <a :href="'https://wa.me/584122050350?text=' + encodeURIComponent('Hola Multiservicios Caribe Atlántico, deseo confirmar mi turno a nombre de ' + citaNombre + ' (Tlf: ' + citaTelefono + ') para: ' + servicioSeleccionado + ' el día ' + citaFecha + ' (' + turnoSeleccionado + ').')" 
+                                <a :href="'https://wa.me/584122050350?text=' + encodeURIComponent('Hola Multiservicios Caribe Atlántico, deseo confirmar mi turno #' + citaCodigo + ' a nombre de ' + citaNombre + ' (Tlf: ' + citaTelefono + ') para: ' + servicioSeleccionado + ' el día ' + citaFecha + ' (' + turnoSeleccionado + ').')" 
                                    target="_blank" 
                                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md transition">
                                     <span>Confirmar por WhatsApp con el Taller</span>
                                 </a>
-                                <button @click="citaConfirmada = false" class="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline">
+                                <button type="button" @click="citaConfirmada = false" class="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline cursor-pointer">
                                     Agendar otro vehículo
                                 </button>
                             </div>
@@ -1021,6 +1056,7 @@
                             </label>
                             <input type="date" 
                                    x-model="citaFecha" 
+                                   min="{{ date('Y-m-d') }}"
                                    required 
                                    class="w-full py-3 px-4 rounded-xl bg-slate-50 border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white text-xs font-semibold focus:border-sky-400 outline-none transition shadow-2xs" />
                         </div>
@@ -1046,8 +1082,8 @@
                         </div>
                     </div>
 
-                    <!-- PASO 3: Datos de Contacto -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- PASO 3: Datos de Contacto y Vehículo -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
                             <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
                                 Paso 3: Tu Nombre
@@ -1069,15 +1105,27 @@
                                    placeholder="Ej. 0412-2050350" 
                                    class="w-full py-3 px-4 rounded-xl bg-slate-50 border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white text-xs font-semibold focus:border-sky-400 outline-none transition shadow-2xs" />
                         </div>
+
+                        <div>
+                            <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+                                Vehículo y Placa (Opcional)
+                            </label>
+                            <input type="text" 
+                                   x-model="citaVehiculo" 
+                                   placeholder="Ej. Corolla 2020 (AB123CD)" 
+                                   class="w-full py-3 px-4 rounded-xl bg-slate-50 border-2 border-slate-300 text-slate-900 focus:bg-white focus:border-caribe-blueAtlantic dark:bg-slate-900 dark:border-slate-700 dark:text-white text-xs font-semibold focus:border-sky-400 outline-none transition shadow-2xs" />
+                        </div>
                     </div>
+
+                    <div x-show="errorCita" x-text="errorCita" class="p-3 rounded-xl bg-red-50 border border-red-200 text-caribe-red dark:bg-red-950/60 dark:border-red-500/40 dark:text-red-300 text-xs font-bold" style="display: none;"></div>
 
                     <div class="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                         <span class="text-xs text-slate-600 dark:text-slate-400 text-center sm:text-left font-medium">
                             📍 Recinto en San Juan Bautista, Carretera Nacional Sector Carapacho.
                         </span>
 
-                        <button type="submit" class="w-full sm:w-auto px-8 py-4 rounded-xl bg-caribe-red hover:bg-caribe-darkRed text-white text-xs font-extrabold uppercase tracking-wider shadow-xl shadow-caribe-red/30 transition transform hover:-translate-y-0.5 cursor-pointer">
-                            Confirmar Mi Turno en Taller
+                        <button type="submit" :disabled="guardandoCita" class="w-full sm:w-auto px-8 py-4 rounded-xl bg-caribe-red hover:bg-caribe-darkRed text-white text-xs font-extrabold uppercase tracking-wider shadow-xl shadow-caribe-red/30 transition transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-60">
+                            <span x-text="guardandoCita ? 'Guardando Turno...' : 'Confirmar Mi Turno en Taller'"></span>
                         </button>
                     </div>
 

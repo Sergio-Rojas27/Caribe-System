@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\Vehiculo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,6 +37,25 @@ class ProfileController extends Controller
         }
 
         $request->user()->save();
+
+        // Sincronizar vehículo principal en tabla relacional vehiculos
+        $vehiculo = $request->user()->vehiculoPrincipal()->first();
+        if ($vehiculo) {
+            $vehiculo->update([
+                'modelo' => $request->modelo_vehiculo,
+                'matricula' => strtoupper($request->matricula),
+            ]);
+        } else {
+            Vehiculo::create([
+                'user_id' => $request->user()->id,
+                'modelo' => $request->modelo_vehiculo,
+                'matricula' => strtoupper($request->matricula),
+                'kilometraje' => 0,
+                'ultimo_servicio_km' => 0,
+                'proximo_servicio_km' => 5000,
+                'salud_general' => 100,
+            ]);
+        }
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }
